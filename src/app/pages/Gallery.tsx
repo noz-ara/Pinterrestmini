@@ -25,6 +25,8 @@ export function Gallery() {
 
   // Refetch whenever user navigates to Gallery (location.key changes each visit)
   useEffect(() => {
+    let cancelled = false;
+
     setImages([]);
     setPage(0);
     setHasMore(true);
@@ -32,23 +34,40 @@ export function Gallery() {
     setBackendOnline(true);
 
     async function init() {
+      // ── Images (critical) ────────────────────────────────────────────────
       try {
-        const [pageData, statsData] = await Promise.all([fetchImages(0, 20), fetchStats()]);
+        const pageData = await fetchImages(0, 20);
+        if (cancelled) return;
         setImages(pageData.content);
         setHasMore(pageData.number < pageData.totalPages - 1);
+      } catch {
+        if (cancelled) return;
+        setBackendOnline(false);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(false); // images ready, show gallery
+
+      // ── Stats (non-critical, fail silently) ──────────────────────────────
+      try {
+        const statsData = await fetchStats();
+        if (cancelled) return;
         setStats({
           totalImages: statsData.totalImages,
           avgWebpSavings: statsData.avgWebpSavings,
           avgPsnr: statsData.avgPsnr,
         });
       } catch {
-        setBackendOnline(false);
-      } finally {
-        setLoading(false);
+        // stats failure doesn't break the gallery
       }
     }
+
     init();
+
+    return () => { cancelled = true; };
   }, [location.key]);
+
 
   // Infinite scroll — IntersectionObserver
   const loadMore = useCallback(async () => {
