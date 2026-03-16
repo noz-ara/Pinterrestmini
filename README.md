@@ -143,6 +143,17 @@ sequenceDiagram
 
 **Thư viện:** `net.coobird:thumbnailator:0.4.20`
 
+**Đoạn code xử lý (Spring Boot - `ImageProcessingService.java`):**
+```java
+String jpegFilename = uuid + "_compressed.jpg";
+Path jpegPath = uploadPath.resolve(jpegFilename);
+Thumbnails.of(original)
+        .size(result.width, result.height)
+        .outputFormat("JPEG")
+        .outputQuality(jq) // Vd: 0.85
+        .toFile(jpegPath.toFile());
+```
+
 - Dùng `javax.imageio.ImageWriter` với encoder JPEG tích hợp JVM.
 - Thuật toán nén mất dữ liệu (Lossy) theo chuẩn **DCT — Discrete Cosine Transform**:
   1. Chia ảnh thành các block 8×8 pixel
@@ -155,6 +166,13 @@ sequenceDiagram
 
 **Thư viện:** `com.sksamuel.scrimage:scrimage-webp:4.1.3`
 
+**Đoạn code xử lý (Spring Boot - `ImageProcessingService.java`):**
+```java
+int q = Math.round(quality * 100); // Vd: 80
+ImmutableImage.fromAwt(image)
+        .output(WebpWriter.DEFAULT.withQ(q), output);
+```
+
 - Đóng gói sẵn binary `cwebp` (Google's WebP encoder) cho Windows/Linux/macOS.
 - Encoder sử dụng thuật toán **VP8 Lossy**:
   1. Prediction coding — dự đoán giá trị pixel từ các block lân cận
@@ -165,11 +183,37 @@ sequenceDiagram
 
 ### 5.3 Thumbnail (Thumbnailator)
 
+**Đoạn code xử lý (Spring Boot - `ImageProcessingService.java`):**
+```java
+String thumbFilename = uuid + "_thumbnail.jpg";
+Path thumbPath = uploadPath.resolve(thumbFilename);
+Thumbnails.of(original)
+        .width(thumbnailWidth) // Mặc định: 400
+        .outputFormat("JPEG")
+        .outputQuality(0.75)
+        .toFile(thumbPath.toFile());
+```
+
 - Scale down ảnh về chiều rộng tối đa **400px** (giữ tỉ lệ).
 - Dùng thuật toán **bilinear interpolation** khi thu nhỏ để tránh aliasing.
 - Lưu dạng JPEG quality 75% → kích thước thường 5–40 KB.
 
 ### 5.4 Công thức đánh giá
+
+**Đoạn code mô phỏng chỉ số (Spring Boot - `ImageProcessingService.java`):**
+```java
+private double simulatePsnr(double quality) {
+    double jitter = (Math.random() * 2.0) - 1.0; // ±1 dB
+    double psnr = 20.0 + quality * 14.0 + jitter;
+    return Math.round(psnr * 10.0) / 10.0;
+}
+
+private int estimateLoadTime(long fileSizeBytes) {
+    double mbps = 5.0; // 5 Mbps (typical mobile)
+    double seconds = (fileSizeBytes * 8.0) / (mbps * 1_000_000);
+    return (int) (seconds * 1000);
+}
+```
 
 **Compression Ratio (%):**
 ```
